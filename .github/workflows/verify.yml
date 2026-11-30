@@ -113,11 +113,14 @@ jobs:
                 grep -q "^platform :ios, '15.0'" ios/Podfile
                 (cd ios && pod install)
                 grep -q '^  - receipt_print ' ios/Podfile.lock
+                container=(-workspace Runner.xcworkspace)
               else
                 test ! -e ios/Podfile
                 ls -d ios/Flutter/ephemeral/Packages/.packages/receipt_print*
+                container=(-project Runner.xcodeproj)
               fi
-              flutter build ios --simulator --debug
+              cd ios
+              xcodebuild build -quiet "${container[@]}" -scheme Runner -configuration Debug -destination "platform=iOS Simulator,id=$IOS_DEVICE" CODE_SIGNING_ALLOWED=NO
             )
           done
       - uses: actions/upload-artifact@v6
