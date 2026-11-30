@@ -125,6 +125,9 @@ jobs:
               if [ "$manager" = cocoapods ]; then
                 sed -i '' -E "s/^# *platform :ios, '[0-9.]+'/platform :ios, '15.0'/" ios/Podfile
                 grep -q "^platform :ios, '15.0'" ios/Podfile
+                # Current Xcode rejects the Flutter pod's iOS 13.0 default target.
+                perl -pi -e 's/^(\s*)flutter_additional_ios_build_settings\(target\)$/$&\n$1target.build_configurations.each { |config| config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "15.0" }/' ios/Podfile
+                grep -q 'build_settings\["IPHONEOS_DEPLOYMENT_TARGET"\] = "15.0"' ios/Podfile
                 (cd ios && pod install)
                 grep -q '^  - receipt_print ' ios/Podfile.lock
                 container=(-workspace Runner.xcworkspace)
