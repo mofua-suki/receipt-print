@@ -80,6 +80,66 @@ jobs:
           flutter build ios --simulator --debug --config-only
           cd ios
           xcodebuild test -project Runner.xcodeproj -scheme Runner -destination "platform=iOS Simulator,id=$IOS_DEVICE" -parallel-testing-enabled NO -only-testing:RunnerTests
+      - name: Build apps that depend on the distribution through SwiftPM and CocoaPods
+        env:
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/receipt-consumer.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          version=$(awk '$1 == "version:" { print $2 }' packages/receipt_print/pubspec.yaml)
+          if ! command -v pod > /dev/null; then
+            # Keep CocoaPods inside this job instead of installing it on the runner.
+            # CocoaPods 1.16 needs a newer Ruby than macOS ships; use Homebrew's when present.
+            for ruby_bin in /opt/homebrew/opt/ruby@3.3/bin /opt/homebrew/opt/ruby/bin; do
+              if [ -x "$ruby_bin/ruby" ]; then export PATH="$ruby_bin:$PATH"; break; fi
+            done
+            ruby --version
+            export GEM_HOME="$work/gems"
+            gem install cocoapods --version 1.16.2 --no-document
+            export PATH="$GEM_HOME/bin:$PATH"
+          fi
+          pod --version
+          # Use the pub cache directory name so Flutter links the plugin as it does for a hosted dependency.
+          python3 -m zipfile -e "$ARCHIVE" "$work/receipt_print-$version"
+          for manager in swiftpm cocoapods; do
+            app="$work/consumer_$manager"
+            flutter create --platforms=ios --project-name "consumer_$manager" "$app"
+            if [ "$manager" = swiftpm ]; then enabled=true; else enabled=false; fi
+            python3 - "$app/pubspec.yaml" "$version" "$enabled" <<'PY'
+          import sys
+          from pathlib import Path
+          pubspec, version, enabled = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          text = pubspec.read_text(encoding="utf-8")
+          text = text.replace("\ndependencies:\n", f"\ndependencies:\n  receipt_print:\n    path: ../receipt_print-{version}\n", 1)
+          text = text.replace("\nflutter:\n", f"\nflutter:\n  config:\n    enable-swift-package-manager: {enabled}\n", 1)
+          pubspec.write_text(text, encoding="utf-8")
+          PY
+            (
+              cd "$app"
+              # The README asks apps to target iOS 15.0, the plugin's minimum.
+              sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' ios/Runner.xcodeproj/project.pbxproj
+              flutter pub get
+              flutter build ios --simulator --debug --config-only
+              if [ "$manager" = cocoapods ]; then
+                sed -i '' -E "s/^# *platform :ios, '[0-9.]+'/platform :ios, '15.0'/" ios/Podfile
+                grep -q "^platform :ios, '15.0'" ios/Podfile
+                # Current Xcode rejects the Flutter pod's iOS 13.0 default target.
+                perl -pi -e 's/^(\s*)flutter_additional_ios_build_settings\(target\)$/$&\n$1target.build_configurations.each { |config| config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "15.0" }/' ios/Podfile
+                grep -q 'build_settings\["IPHONEOS_DEPLOYMENT_TARGET"\] = "15.0"' ios/Podfile
+                (cd ios && pod install)
+                grep -q '^  - receipt_print ' ios/Podfile.lock
+                container=(-workspace Runner.xcworkspace)
+              else
+                test ! -e ios/Podfile
+                ls -d ios/Flutter/ephemeral/Packages/.packages/receipt_print*
+                container=(-project Runner.xcodeproj)
+              fi
+              cd ios
+              xcodebuild build -quiet "${container[@]}" -scheme Runner -configuration Debug -destination "platform=iOS Simulator,id=$IOS_DEVICE" CODE_SIGNING_ALLOWED=NO
+            )
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: receipt-print-${{ github.sha }}

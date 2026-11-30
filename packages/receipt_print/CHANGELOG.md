@@ -1,3 +1,7 @@
+## 0.1.8
+
+- Ship `ReceiptPrint.xcframework` inside the Swift package (`ios/receipt_print/Frameworks`) so Xcode resolves the binary target when the plugin comes from pub.dev. CocoaPods uses the same copy.
+
 ## 0.1.7
 
 - Include the iOS privacy manifest in the plugin resource bundle for SwiftPM and CocoaPods.

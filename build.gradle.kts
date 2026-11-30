@@ -245,7 +245,7 @@ tasks.register<Sync>("prepareFlutterIos") {
     description = "Bundles ReceiptPrint.xcframework for the Flutter iOS plugin."
     dependsOn(":receipt-engine:assembleReceiptPrintReleaseXCFramework")
     from(layout.projectDirectory.dir("receipt-engine/build/XCFrameworks/release"))
-    into(layout.projectDirectory.dir("packages/receipt_print/ios/Frameworks"))
+    into(layout.projectDirectory.dir("packages/receipt_print/ios/receipt_print/Frameworks"))
 }
 
 tasks.register("prepareFlutterPlugin") {
@@ -289,7 +289,7 @@ tasks.register<Zip>("bundleFlutterPlugin") {
     }
     from(layout.projectDirectory.dir("packages/receipt_print")) {
         include("lib/**", "android/src/**", "android/maven/**", "android/build.gradle.kts")
-        include("ios/Frameworks/**", "ios/receipt_print/**", "ios/receipt_print.podspec")
+        include("ios/receipt_print/**", "ios/receipt_print.podspec")
         include("pubspec.yaml", "README.md", "README.ja.md", "CHANGELOG.md", "engine-version.txt")
         include("example/README.md", "example/README.ja.md", "example/pubspec.yaml")
         include("example/lib/main.dart", "example/test/widget_test.dart")

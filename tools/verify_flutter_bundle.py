@@ -1,6 +1,7 @@
 """Extract the release ZIP and stage the tracked Flutter example against it."""
 
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,29 @@ def require_file(path):
     if not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f"Missing or empty bundle file: {path}")
     return path
+
+
+def referenced_framework(package):
+    """Return the XCFramework that both SwiftPM and CocoaPods resolve to."""
+    swift_package = package / "ios/receipt_print"
+    manifest = require_file(swift_package / "Package.swift").read_text(encoding="utf-8")
+    binary = re.findall(r'\.binaryTarget\(\s*name:\s*"ReceiptPrint",\s*path:\s*"([^"]+)"', manifest)
+    if len(binary) != 1:
+        raise ValueError("Package.swift must declare one ReceiptPrint binaryTarget path")
+    swift_path = (swift_package / binary[0]).resolve()
+    # Flutter links ios/receipt_print into its generated packages directory, so
+    # a path that leaves the Swift package resolves outside the published files.
+    if swift_package.resolve() not in swift_path.parents:
+        raise ValueError(f"Package.swift binaryTarget must stay inside ios/receipt_print: {binary[0]}")
+
+    podspec = require_file(package / "ios/receipt_print.podspec").read_text(encoding="utf-8")
+    vendored = re.findall(r"s\.vendored_frameworks\s*=\s*'([^']+)'", podspec)
+    if len(vendored) != 1:
+        raise ValueError("receipt_print.podspec must declare one vendored_frameworks path")
+    pod_path = (package / "ios" / vendored[0]).resolve()
+    if pod_path != swift_path:
+        raise ValueError(f"Package.swift ({binary[0]}) and podspec ({vendored[0]}) reference different XCFrameworks")
+    return swift_path
 
 
 def verify_package(package, version):
@@ -57,7 +81,7 @@ def verify_package(package, version):
         for file in (f"{metadata}.pom", f"{metadata}.module", f"{jvm}.pom", f"{jvm}.jar"):
             require_file(Path(file))
 
-    framework = package / "ios/Frameworks/ReceiptPrint.xcframework"
+    framework = referenced_framework(package)
     with require_file(framework / "Info.plist").open("rb") as manifest:
         libraries = plistlib.load(manifest)["AvailableLibraries"]
     slices = set()
