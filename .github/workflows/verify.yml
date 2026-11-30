@@ -104,9 +104,13 @@ jobs:
           PY
             (
               cd "$app"
+              # The README asks apps to target iOS 15.0, the plugin's minimum.
+              sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' ios/Runner.xcodeproj/project.pbxproj
               flutter pub get
               flutter build ios --simulator --debug --config-only
               if [ "$manager" = cocoapods ]; then
+                sed -i '' -E "s/^# *platform :ios, '[0-9.]+'/platform :ios, '15.0'/" ios/Podfile
+                grep -q "^platform :ios, '15.0'" ios/Podfile
                 (cd ios && pod install)
                 grep -q '^  - receipt_print ' ios/Podfile.lock
               else
