@@ -80,6 +80,42 @@ jobs:
           flutter build ios --simulator --debug --config-only
           cd ios
           xcodebuild test -project Runner.xcodeproj -scheme Runner -destination "platform=iOS Simulator,id=$IOS_DEVICE" -parallel-testing-enabled NO -only-testing:RunnerTests
+      - name: Build apps that depend on the distribution through SwiftPM and CocoaPods
+        env:
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/receipt-consumer.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          version=$(awk '$1 == "version:" { print $2 }' packages/receipt_print/pubspec.yaml)
+          # Use the pub cache directory name so Flutter links the plugin as it does for a hosted dependency.
+          python3 -m zipfile -e "$ARCHIVE" "$work/receipt_print-$version"
+          for manager in swiftpm cocoapods; do
+            app="$work/consumer_$manager"
+            flutter create --platforms=ios --project-name "consumer_$manager" "$app"
+            if [ "$manager" = swiftpm ]; then enabled=true; else enabled=false; fi
+            python3 - "$app/pubspec.yaml" "$version" "$enabled" <<'PY'
+          import sys
+          from pathlib import Path
+          pubspec, version, enabled = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          text = pubspec.read_text(encoding="utf-8")
+          text = text.replace("\ndependencies:\n", f"\ndependencies:\n  receipt_print:\n    path: ../receipt_print-{version}\n", 1)
+          text = text.replace("\nflutter:\n", f"\nflutter:\n  config:\n    enable-swift-package-manager: {enabled}\n", 1)
+          pubspec.write_text(text, encoding="utf-8")
+          PY
+            (
+              cd "$app"
+              flutter pub get
+              flutter build ios --simulator --debug --config-only
+              if [ "$manager" = cocoapods ]; then
+                (cd ios && pod install)
+                grep -q '^  - receipt_print ' ios/Podfile.lock
+              else
+                test ! -e ios/Podfile
+                ls -d ios/Flutter/ephemeral/Packages/.packages/receipt_print*
+              fi
+              flutter build ios --simulator --debug
+            )
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: receipt-print-${{ github.sha }}

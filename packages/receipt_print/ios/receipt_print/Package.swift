@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "receipt-print", targets: ["receipt_print"])],
     dependencies: [.package(name: "FlutterFramework", path: "../FlutterFramework")],
     targets: [
-        .binaryTarget(name: "ReceiptPrint", path: "../Frameworks/ReceiptPrint.xcframework"),
+        .binaryTarget(name: "ReceiptPrint", path: "Frameworks/ReceiptPrint.xcframework"),
         .target(
             name: "receipt_print",
             dependencies: [
