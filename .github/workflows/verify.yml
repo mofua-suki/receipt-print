@@ -89,6 +89,10 @@ jobs:
           version=$(awk '$1 == "version:" { print $2 }' packages/receipt_print/pubspec.yaml)
           if ! command -v pod > /dev/null; then
             # Keep CocoaPods inside this job instead of installing it on the runner.
+            # CocoaPods 1.16 needs a newer Ruby than macOS ships; use Homebrew's when present.
+            for ruby_bin in /opt/homebrew/opt/ruby@3.3/bin /opt/homebrew/opt/ruby/bin; do
+              if [ -x "$ruby_bin/ruby" ]; then export PATH="$ruby_bin:$PATH"; break; fi
+            done
             ruby --version
             export GEM_HOME="$work/gems"
             gem install cocoapods --version 1.16.2 --no-document
