@@ -87,6 +87,14 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/receipt-consumer.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           version=$(awk '$1 == "version:" { print $2 }' packages/receipt_print/pubspec.yaml)
+          if ! command -v pod > /dev/null; then
+            # Keep CocoaPods inside this job instead of installing it on the runner.
+            ruby --version
+            export GEM_HOME="$work/gems"
+            gem install cocoapods --version 1.16.2 --no-document
+            export PATH="$GEM_HOME/bin:$PATH"
+          fi
+          pod --version
           # Use the pub cache directory name so Flutter links the plugin as it does for a hosted dependency.
           python3 -m zipfile -e "$ARCHIVE" "$work/receipt_print-$version"
           for manager in swiftpm cocoapods; do
