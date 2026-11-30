@@ -83,6 +83,8 @@ jobs:
       - name: Build apps that depend on the distribution through SwiftPM and CocoaPods
         env:
           ARCHIVE: ${{ steps.bundle.outputs.archive }}
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
         run: |
           work=$(mktemp -d "$RUNNER_TEMP/receipt-consumer.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
